@@ -8,7 +8,7 @@ import {
 
 @Entity('users')
 export class User {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn() 
   id!: number;
 
   @Column({ length: 100 })
@@ -20,9 +20,13 @@ export class User {
   @Column()
   password!: string;
 
+  @Column({type: 'text', nullable: true,})
+  refreshToken!: string | null;
+
   @CreateDateColumn()
   createdAt!: Date;
 
   @UpdateDateColumn()
   updatedAt!: Date;
+ 
 }

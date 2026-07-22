@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { Conversation } from './entities/conversation.entity';
 
 
-
+@Injectable()
 export class ConversationsService{
 constructor(
   @InjectRepository(Conversation)
@@ -27,7 +27,15 @@ async findOrCreateConversation(userId1: number,userId2: number,): Promise<Conver
     });
     conversation = await this.conversationRepository.save(conversation);
   }
-
   return conversation;
+}
+
+
+async findConversationById(conversationId: number,): Promise<Conversation | null> {
+  return await this.conversationRepository.findOne({
+    where: {
+      id: conversationId,
+    },
+  });
 }
 }

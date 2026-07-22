@@ -13,6 +13,7 @@ import { Server, Socket } from 'socket.io';
 import { SendMessageDto } from './dto/send-message.dto';
 import { MessageService } from '../messages/messages.service';
 import { ConversationsService } from '../conversations/conversations.service'
+import { ConfigService } from '@nestjs/config';
 
 @WebSocketGateway({cors: {  origin: '*',},})
    
@@ -25,16 +26,20 @@ export class ChatGateway
   constructor(
     private readonly jwtService: JwtService,
     private readonly messageService : MessageService,
-    private readonly conversationsService : ConversationsService
+    private readonly conversationsService : ConversationsService,
+    private readonly configService : ConfigService,
   ) {}
 
 async handleConnection(client: Socket) {
     try {
-      const token = client.handshake.auth.token;
+      const token = client.handshake.auth.token;           
       if (!token) {
         throw new UnauthorizedException();
       }
-     const payload = await this.jwtService.verifyAsync(token);
+     const payload = await this.jwtService.verifyAsync(token,{
+      secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET')
+     });  
+     
      client.data.user = payload;
      this.connectedUsers.set(payload.sub, client);
      console.log(`User ${payload.sub} connected`);
@@ -45,26 +50,21 @@ async handleConnection(client: Socket) {
   }
 
  @SubscribeMessage('sendMessage')
-async handleMessage(
-  @MessageBody() data: SendMessageDto,
-  @ConnectedSocket() client: Socket,
-) {
+async handleMessage( @MessageBody() data: SendMessageDto, @ConnectedSocket() client: Socket,) {
   const sender = client.data.user;
 
-  const conversation =
-    await this.conversationsService.findOrCreateConversation(
+  const conversation = await this.conversationsService.findOrCreateConversation(
       sender.sub,
       data.receiverId,
     );
 
-  const savedMessage =
-    await this.messageService.createMessage(
+  const savedMessage = await this.messageService.createMessage(
       conversation.id,
       sender.sub,
       data.message,
     );
 
-  const receiverSocket = this.getUserSocket(data.receiverId);
+  const receiverSocket = this.getUserSocket(data.receiverId);     // if user is offline 
   if (!receiverSocket) {
     return {
       success: true,
@@ -72,7 +72,6 @@ async handleMessage(
       data: savedMessage,
     };
   }
-
   client.emit('messageSent', {
     id: savedMessage.id,
     conversationId: conversation.id,
@@ -81,7 +80,6 @@ async handleMessage(
     status: savedMessage.status,
     createdAt: savedMessage.createdAt,
 });
-
   receiverSocket.emit('receiveMessage', {
     id: savedMessage.id,
     conversationId: conversation.id,

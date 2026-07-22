@@ -1,10 +1,9 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-
 import { Conversation } from './entities/conversation.entity';
-
 import { ConversationsService } from './conversations.service';
 import { ConversationsController } from './conversations.controlle';
+import { MessageModule } from 'src/messages/messages.module';
 
 @Module({
   imports: [
