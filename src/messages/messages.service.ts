@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Message } from './entities/message.entity';
 import { MessageStatus } from './enums/message-status.enum';
+import { NotFoundException } from '@nestjs/common';
 
 @Injectable()
 export class MessageService {
@@ -35,6 +36,20 @@ async getConversationMessages(conversationId: number,page: number, limit: number
   return {
     data: messages, total, page, limit, totalPages: Math.ceil(total / limit),
   };
+}
+
+async updateStatus(messageId: number, status: MessageStatus,): Promise<Message> {
+  const message = await this.messageRepository.findOne({
+    where: { id: messageId },
+  });
+  if (!message) {
+    throw new NotFoundException('Message not found');
+  }
+  if (message.status === status) {
+  return message;
+}
+message.status = status;
+return await this.messageRepository.save(message);
 }
 
 }

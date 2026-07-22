@@ -34,6 +34,7 @@ export class Message {
   @CreateDateColumn()
   createdAt!: Date;
 
+  
   @ManyToOne(() => User,{
     onDelete: 'CASCADE'
   })
@@ -42,6 +43,7 @@ export class Message {
   })
   sender!: User;
 
+
   @ManyToOne(
   () => Conversation,
   (conversation) => conversation.messages,
@@ -49,8 +51,6 @@ export class Message {
     onDelete: 'CASCADE',
   },
   )
-   @JoinColumn({
-  name: 'conversationId',
-  })
+   @JoinColumn({name: 'conversationId',})
   conversation!: Conversation; 
 }

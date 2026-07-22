@@ -11,7 +11,6 @@ import { ManyToOne, JoinColumn } from 'typeorm';
 import { User } from '../../users/entities/users.entity';
 
 @Entity('conversations')
-@Entity('conversations')
 @Unique(['firstParticipantId', 'secondParticipantId'])
 export class Conversation {
 

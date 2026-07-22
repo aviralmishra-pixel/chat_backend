@@ -30,7 +30,6 @@ async findOrCreateConversation(userId1: number,userId2: number,): Promise<Conver
   return conversation;
 }
 
-
 async findConversationById(conversationId: number,): Promise<Conversation | null> {
   return await this.conversationRepository.findOne({
     where: {

@@ -14,6 +14,8 @@ import { SendMessageDto } from './dto/send-message.dto';
 import { MessageService } from '../messages/messages.service';
 import { ConversationsService } from '../conversations/conversations.service'
 import { ConfigService } from '@nestjs/config';
+import { MessageStatus } from 'src/messages/enums/message-status.enum';
+import { MarkAsReadDto } from './dto/mark-as-read.dto';
 
 @WebSocketGateway({cors: {  origin: '*',},})
    
@@ -49,15 +51,13 @@ async handleConnection(client: Socket) {
     }
   }
 
- @SubscribeMessage('sendMessage')
+ @SubscribeMessage('sendMessage')               // send Message handler
 async handleMessage( @MessageBody() data: SendMessageDto, @ConnectedSocket() client: Socket,) {
   const sender = client.data.user;
-
   const conversation = await this.conversationsService.findOrCreateConversation(
       sender.sub,
       data.receiverId,
     );
-
   const savedMessage = await this.messageService.createMessage(
       conversation.id,
       sender.sub,
@@ -79,7 +79,12 @@ async handleMessage( @MessageBody() data: SendMessageDto, @ConnectedSocket() cli
     content: savedMessage.content,
     status: savedMessage.status,
     createdAt: savedMessage.createdAt,
-});
+  }
+);
+  const updatedMessage = await this.messageService.updateStatus(
+  savedMessage.id,
+  MessageStatus.DELIVERED,
+  );
   receiverSocket.emit('receiveMessage', {
     id: savedMessage.id,
     conversationId: conversation.id,
@@ -87,13 +92,38 @@ async handleMessage( @MessageBody() data: SendMessageDto, @ConnectedSocket() cli
     content: savedMessage.content,
     status: savedMessage.status,
     createdAt: savedMessage.createdAt,
-  });
+  }); 
+  client.emit('messageDelivered', {
+  messageId: updatedMessage.id,
+  status: updatedMessage.status,
+   });
   return {
     success: true,
     data: {
       conversationId: conversation.id,
       message: savedMessage,
     },
+  };
+}
+
+@SubscribeMessage('markAsRead')              // mark as read event handler 
+async handleMarkAsRead(
+  @MessageBody() data: MarkAsReadDto,
+  @ConnectedSocket() client: Socket,
+) {
+  const updatedMessage = await this.messageService.updateStatus(
+    data.messageId,
+    MessageStatus.READ,
+  );
+  const senderSocket = this.getUserSocket(updatedMessage.senderId);
+  if (senderSocket) {
+    senderSocket.emit('messageRead', {
+      messageId: updatedMessage.id,
+      status: updatedMessage.status,
+    });
+  }
+  return {
+    success: true,
   };
 }
 
@@ -108,6 +138,4 @@ handleDisconnect(client: Socket) {
 private getUserSocket(userId: number): Socket | undefined {
   return this.connectedUsers.get(userId);
 }
-
-
 }
