@@ -17,11 +17,9 @@ import { ConfigService } from '@nestjs/config';
 import { MessageStatus } from 'src/messages/enums/message-status.enum';
 import { MarkAsReadDto } from './dto/mark-as-read.dto';
 
-@WebSocketGateway({cors: {  origin: '*',},})
+@WebSocketGateway({cors:{  origin: '*',},})
    
-export class ChatGateway
-  implements OnGatewayConnection, OnGatewayDisconnect{
-
+export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect{
   @WebSocketServer()
   server!: Server;
   private connectedUsers = new Map<number, Socket>();
@@ -34,22 +32,47 @@ export class ChatGateway
 
 async handleConnection(client: Socket) {
     try {
-      const token = client.handshake.auth.token;           
-      if (!token) {
-        throw new UnauthorizedException();
-      }
+
+     const authToken = client.handshake.auth?.token;
+     const headerToken = client.handshake.headers.authorization?.startsWith('Bearer ')
+     ? client.handshake.headers.authorization.substring(7)
+     : undefined;
+     const token = authToken || headerToken;
+     if (!token) {throw new UnauthorizedException();}
+     
      const payload = await this.jwtService.verifyAsync(token,{
       secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET')
      });  
-     
+
      client.data.user = payload;
      this.connectedUsers.set(payload.sub, client);
-     console.log(`User ${payload.sub} connected`);
-    } catch {
+      console.log(`User ${payload.sub} connected`);
+
+     const pendingMessages = await this.messageService.getPendingMessages(payload.sub,);
+      console.log(`Found ${pendingMessages.length} pending messages for user ${payload.sub}`,);
+
+    for (const message of pendingMessages) {
+      client.emit('receiveMessage', {
+        id: message.id,
+        conversationId: message.conversationId,
+        senderId: message.senderId,
+        content: message.content,
+        status: MessageStatus.DELIVERED,
+        createdAt: message.createdAt,
+      });
+
+      await this.messageService.updateStatus(
+        message.id,
+        MessageStatus.DELIVERED,
+      );
+    }
+    } 
+    catch {
       console.log('Unauthorized Socket');
       client.disconnect(true);
     }
   }
+
 
  @SubscribeMessage('sendMessage')               // send Message handler
 async handleMessage( @MessageBody() data: SendMessageDto, @ConnectedSocket() client: Socket,) {
@@ -63,6 +86,9 @@ async handleMessage( @MessageBody() data: SendMessageDto, @ConnectedSocket() cli
       sender.sub,
       data.message,
     );
+    console.log('Sender:', sender.sub);
+    console.log('Receiver:', data.receiverId);
+    console.log('Connected Users:', [...this.connectedUsers.keys()]);
 
   const receiverSocket = this.getUserSocket(data.receiverId);     // if user is offline 
   if (!receiverSocket) {
@@ -81,6 +107,8 @@ async handleMessage( @MessageBody() data: SendMessageDto, @ConnectedSocket() cli
     createdAt: savedMessage.createdAt,
   }
 );
+
+
   const updatedMessage = await this.messageService.updateStatus(
   savedMessage.id,
   MessageStatus.DELIVERED,
@@ -105,6 +133,7 @@ async handleMessage( @MessageBody() data: SendMessageDto, @ConnectedSocket() cli
     },
   };
 }
+
 
 @SubscribeMessage('markAsRead')              // mark as read event handler 
 async handleMarkAsRead(
@@ -134,6 +163,7 @@ handleDisconnect(client: Socket) {
     console.log(`User ${user.sub} disconnected`);
   }
 }
+
 
 private getUserSocket(userId: number): Socket | undefined {
   return this.connectedUsers.get(userId);

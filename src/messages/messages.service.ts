@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Brackets, Not, Repository } from 'typeorm';
 import { Message } from './entities/message.entity';
 import { MessageStatus } from './enums/message-status.enum';
 import { NotFoundException } from '@nestjs/common';
@@ -19,7 +19,9 @@ async createMessage( conversationId: number,senderId: number, content: string,):
     content,
     status: MessageStatus.SENT,
   });
-  return await this.messageRepository.save(message);     // msg saved to message repo .
+  console.log(":message ", message); 
+  return await this.messageRepository.save(message);         // msg saved to message repo .
+     
 }
 async getConversationMessages(conversationId: number,page: number, limit: number,) {
   const [messages, total] =
@@ -50,6 +52,26 @@ async updateStatus(messageId: number, status: MessageStatus,): Promise<Message> 
 }
 message.status = status;
 return await this.messageRepository.save(message);
+}
+
+async getPendingMessages(userId: number): Promise<Message[]> {      //QueryBuilder  method
+  return this.messageRepository
+    .createQueryBuilder('message')
+    .innerJoinAndSelect('message.conversation', 'conversation')
+    .where('message.status = :status', {
+      status: MessageStatus.SENT,
+    })
+    .andWhere('message.senderId != :userId', {
+      userId,
+    })
+    .andWhere(
+      new Brackets((qb) => {
+        qb.where('conversation.firstParticipantId = :userId', { userId })
+          .orWhere('conversation.secondParticipantId = :userId', { userId });
+      }),
+    )
+    .orderBy('message.createdAt', 'ASC')
+    .getMany();
 }
 
 }
